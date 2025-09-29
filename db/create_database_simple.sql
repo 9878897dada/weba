@@ -1,0 +1,220 @@
+-- 创建数据库（简化版本，兼容性更好）
+CREATE DATABASE IF NOT EXISTS classroombookingDB CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE classroombookingDB;
+
+-- 设置字符集
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. 创建院系表
+DROP TABLE IF EXISTS `departments`;
+CREATE TABLE `departments` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL COMMENT '院系名称',
+  `code` varchar(20) NOT NULL COMMENT '院系代码',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code` (`code`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='院系表';
+
+-- 2. 创建建筑表
+DROP TABLE IF EXISTS `buildings`;
+CREATE TABLE `buildings` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(50) NOT NULL COMMENT '建筑名称',
+  `description` text COMMENT '建筑描述',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_building_name` (`name`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='建筑信息表';
+
+-- 3. 创建教室类型表
+DROP TABLE IF EXISTS `room_types`;
+CREATE TABLE `room_types` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(50) NOT NULL COMMENT '类型名称',
+  `description` varchar(200) DEFAULT NULL COMMENT '类型描述',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `type_name` (`type_name`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教室类型表';
+
+-- 4. 创建用户表
+DROP TABLE IF EXISTS `users`;
+CREATE TABLE `users` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL COMMENT '用户名',
+  `password` varchar(255) NOT NULL COMMENT '密码(加密存储)',
+  `real_name` varchar(50) NOT NULL COMMENT '真实姓名',
+  `student_id` varchar(20) DEFAULT NULL COMMENT '学号/工号',
+  `email` varchar(100) NOT NULL COMMENT '邮箱',
+  `phone` varchar(20) DEFAULT NULL COMMENT '手机号码',
+  `user_type` enum('student','teacher','admin','super_admin') NOT NULL COMMENT '用户类型',
+  `department_id` bigint NOT NULL COMMENT '所属院系ID',
+  `avatar_url` varchar(255) DEFAULT NULL COMMENT '头像URL',
+  `status` tinyint NOT NULL DEFAULT 1 COMMENT '状态(1:正常,0:禁用)',
+  `last_login_time` datetime DEFAULT NULL COMMENT '最后登录时间',
+  `last_login_ip` varchar(50) DEFAULT NULL COMMENT '最后登录IP',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `username` (`username`),
+  UNIQUE KEY `student_id` (`student_id`),
+  KEY `idx_department` (`department_id`),
+  KEY `idx_student_id` (`student_id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户表';
+
+-- 5. 创建教室表
+DROP TABLE IF EXISTS `rooms`;
+CREATE TABLE `rooms` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `room_number` varchar(20) NOT NULL COMMENT '教室编号',
+  `name` varchar(100) NOT NULL COMMENT '教室名称',
+  `floor` int NOT NULL COMMENT '所在楼层',
+  `building_id` bigint NOT NULL COMMENT '建筑ID',
+  `capacity` int NOT NULL COMMENT '容纳人数',
+  `room_type_id` bigint NOT NULL COMMENT '教室类型ID',
+  `facilities` text COMMENT '设施配置(JSON格式)',
+  `status` tinyint NOT NULL DEFAULT 1 COMMENT '状态(1:可用,0:维护中)',
+  `description` text COMMENT '教室描述',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `department_id` int DEFAULT NULL COMMENT '学院ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `room_number` (`room_number`),
+  KEY `idx_building_floor` (`building_id`, `floor`),
+  KEY `idx_room_type` (`room_type_id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教室表';
+
+-- 6. 创建预约表
+DROP TABLE IF EXISTS `reservations`;
+CREATE TABLE `reservations` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL COMMENT '预约用户ID',
+  `room_id` bigint NOT NULL COMMENT '教室ID',
+  `title` varchar(200) NOT NULL COMMENT '预约标题',
+  `purpose` text NOT NULL COMMENT '使用目的',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `attendees` int NOT NULL COMMENT '使用人数',
+  `status` enum('pending','approved','rejected','cancelled','completed') NOT NULL DEFAULT 'pending' COMMENT '预约状态',
+  `remarks` text COMMENT '备注',
+  `reviewer_id` bigint DEFAULT NULL COMMENT '审核人ID',
+  `review_time` datetime DEFAULT NULL COMMENT '审核时间',
+  `review_remarks` text COMMENT '审核备注',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_room` (`room_id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_time` (`start_time`, `end_time`),
+  KEY `idx_user` (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='预约表';
+
+-- 7. 创建公告表
+DROP TABLE IF EXISTS `announcements`;
+CREATE TABLE `announcements` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `title` varchar(200) NOT NULL COMMENT '公告标题',
+  `content` text NOT NULL COMMENT '公告内容',
+  `publisher_id` bigint NOT NULL COMMENT '发布人ID',
+  `priority` tinyint NOT NULL DEFAULT 0 COMMENT '优先级(0:普通,1:重要,2:紧急)',
+  `status` tinyint NOT NULL DEFAULT 0 COMMENT '状态(0:草稿,1:发布,2:已过期)',
+  `start_time` datetime DEFAULT NULL COMMENT '生效时间',
+  `end_time` datetime DEFAULT NULL COMMENT '过期时间',
+  `view_count` bigint NOT NULL DEFAULT 0 COMMENT '阅读量',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `type` enum('通知','维护','活动','其他') NOT NULL DEFAULT '通知' COMMENT '公告类型',
+  PRIMARY KEY (`id`),
+  KEY `idx_priority` (`priority`),
+  KEY `idx_status` (`status`),
+  KEY `idx_time` (`start_time`, `end_time`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='公告表';
+
+-- 8. 创建反馈表
+DROP TABLE IF EXISTS `feedbacks`;
+CREATE TABLE `feedbacks` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `feedback_type` enum('BUG','SUGGESTION','OTHER') NOT NULL COMMENT '反馈类型：功能异常（BUG）、功能建议（SUGGESTION）、其他（OTHER）',
+  `content` text NOT NULL COMMENT '反馈内容（用户描述）',
+  `contact_info` varchar(100) DEFAULT NULL COMMENT '联系方式（邮箱或手机号）',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '提交时间',
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `status` tinyint NOT NULL DEFAULT 0 COMMENT '反馈状态(0:待处理, 1:处理中, 2:已解决)',
+  `user_id` bigint NOT NULL COMMENT '提交反馈的用户ID',
+  PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户反馈表';
+
+-- 9. 创建通知设置表
+DROP TABLE IF EXISTS `notification_settings`;
+CREATE TABLE `notification_settings` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `email_reservation` tinyint NOT NULL DEFAULT 1 COMMENT '预约邮件通知',
+  `email_reminder` tinyint NOT NULL DEFAULT 1 COMMENT '邮件提醒',
+  `email_announcement` tinyint NOT NULL DEFAULT 1 COMMENT '公告邮件通知',
+  `sms_reservation` tinyint NOT NULL DEFAULT 0 COMMENT '预约短信通知',
+  `sms_reminder` tinyint NOT NULL DEFAULT 1 COMMENT '短信提醒',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_user` (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='通知设置表';
+
+-- 10. 创建操作日志表
+DROP TABLE IF EXISTS `operation_logs`;
+CREATE TABLE `operation_logs` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `username` varchar(50) NOT NULL COMMENT '操作人用户名',
+  `operation_module` varchar(100) DEFAULT NULL COMMENT '操作模块',
+  `operation_type` varchar(100) DEFAULT NULL COMMENT '操作类型（如新增、删除、修改）',
+  `operation_desc` text COMMENT '操作描述',
+  `request_url` varchar(255) DEFAULT NULL COMMENT '请求URL',
+  `request_method` varchar(10) DEFAULT NULL COMMENT '请求方法(GET/POST/PUT/DELETE)',
+  `request_ip` varchar(50) DEFAULT NULL COMMENT '请求IP',
+  `request_param` text COMMENT '请求参数',
+  `response_result` text COMMENT '响应结果（可选存一部分）',
+  `status` tinyint DEFAULT 1 COMMENT '操作状态(1成功，0失败)',
+  `error_msg` text COMMENT '错误信息（异常时记录）',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+  PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='操作日志表';
+
+-- 11. 创建教室维护记录表
+DROP TABLE IF EXISTS `room_maintenance`;
+CREATE TABLE `room_maintenance` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `room_id` bigint NOT NULL COMMENT '教室ID',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `reason` text NOT NULL COMMENT '维护原因',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `maintenance_type` enum('定期维护','设备维护','设备升级','其他') NOT NULL COMMENT '维护类型',
+  `status` enum('未开始','进行中','已完成','已取消') NOT NULL DEFAULT '未开始' COMMENT '维护状态',
+  PRIMARY KEY (`id`),
+  KEY `idx_room` (`room_id`),
+  KEY `idx_time` (`start_time`, `end_time`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教室维护记录表';
+
+-- 12. 创建系统配置表
+DROP TABLE IF EXISTS `system_config`;
+CREATE TABLE `system_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `system_name` varchar(100) NOT NULL COMMENT '系统名称（唯一）',
+  `logo_url` varchar(255) DEFAULT NULL COMMENT '系统Logo图片URL',
+  `description` json DEFAULT NULL COMMENT '系统配置',
+  `admin_email` varchar(100) DEFAULT NULL COMMENT '管理员邮箱',
+  `contact_phone` varchar(20) DEFAULT NULL COMMENT '联系电话',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `system_name` (`system_name`)
+) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='系统配置表';
+
+-- 恢复外键检查
+SET FOREIGN_KEY_CHECKS = 1;
